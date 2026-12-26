@@ -58,6 +58,8 @@ def to_patrol_csv(df: pd.DataFrame) -> bytes:
         "zone_type",
         "severity",
         "operating_kmh",
+        "lead_speed_kmh",
+        "obstacle_type",
         "v_safe_advisory_kmh",
         "effective_vis_m",
         "ssd_m",
@@ -98,6 +100,8 @@ def to_geojson(df: pd.DataFrame, meta: dict[str, Any]) -> bytes:
                     "zone_label": str(row["zone_label"]),
                     "posted_kmh": float(row["posted_kmh"]),
                     "operating_kmh": float(row["operating_kmh"]),
+                    "lead_speed_kmh": float(row["lead_speed_kmh"]) if "lead_speed_kmh" in row else 0.0,
+                    "obstacle_type": str(row["obstacle_type"]) if "obstacle_type" in row else "Stationary Unlit Hazard",
                     "v_safe_advisory_kmh": float(row["v_safe_advisory_kmh"]),
                     "effective_vis_m": float(row["effective_vis_m"]),
                     "ssd_m": ssd_val,
@@ -118,8 +122,10 @@ def to_geojson(df: pd.DataFrame, meta: dict[str, Any]) -> bytes:
             "corridor": meta.get("corridor_name"),
             "geom_source": meta.get("geom_source"),
             "elev_source": meta.get("elev_source"),
+            "obstacle_type": meta.get("obstacle_type", "Stationary Unlit Hazard"),
+            "lead_speed_kmh": float(meta.get("lead_speed_kmh", 0.0)),
             "disclaimer": "Deterministic IRC:73 physics model. Verify locally before enforcement.",
         },
         "features": features,
     }
-    return json.dumps(fc, indent=2).encode("utf-8")
+    return json.dumps(fc, indent=2, allow_nan=False).encode("utf-8")

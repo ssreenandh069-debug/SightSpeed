@@ -84,7 +84,10 @@ def _fetch_osrm_polyline(anchors: list[tuple], timeout_s: int = 8) -> list[tuple
         if not routes:
             return None
         raw = routes[0]["geometry"]["coordinates"]  # [lon, lat]
-        return [(float(lat), float(lon)) for lon, lat in raw]
+        coords = [(float(lat), float(lon)) for lon, lat in raw]
+        if not all(math.isfinite(lat) and math.isfinite(lon) for lat, lon in coords):
+            return None
+        return coords
     except Exception:
         return None
 
@@ -106,7 +109,10 @@ def _fetch_open_meteo_elevations(coords: list[tuple[float, float]], timeout_s: i
             vals = resp.json().get("elevation")
             if not vals or len(vals) != len(batch):
                 return None
-            elevations.extend(float(v) for v in vals)
+            parsed = [float(v) for v in vals]
+            if not all(math.isfinite(v) for v in parsed):
+                return None
+            elevations.extend(parsed)
         return elevations
     except Exception:
         return None
