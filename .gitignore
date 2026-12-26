@@ -25,3 +25,10 @@ htmlcov/
 Thumbs.db
 *.tmp
 *.swp
+
+data/raw/
+*.gpkg
+*.shp
+*.dbf
+*.shx
+*.prj

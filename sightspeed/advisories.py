@@ -49,6 +49,63 @@ def multilingual_voice_alerts(zone_label: str, v_safe_kmh: float, bod_m: float, 
     )
 
 
+def estimate_planning_cost(
+    n_critical: int,
+    n_high: int,
+    cone_unit_inr: float = 650.0,
+    board_unit_inr: float = 3500.0,
+    stud_unit_inr: float = 450.0,
+    sweep_unit_inr: float = 1200.0,
+) -> tuple[list[dict[str, Any]], float]:
+    """Compute illustrative zero-camera deployment planning cost (NOT a tender quote)."""
+    nc = max(0, int(n_critical))
+    nh = max(0, int(n_high))
+
+    qty_cones = 6 * nc + 3 * nh
+    qty_boards = 2 * nc + 1 * nh
+    qty_studs = 20 * nc + 10 * nh
+    qty_sweeps = nc + math.ceil(nh / 3) if (nc or nh) else 0
+
+    items = [
+        {
+            "Intervention": "Reflective chevron cones",
+            "Sizing Rule": "6 / CRITICAL, 3 / HIGH",
+            "Qty": qty_cones,
+            "Unit Cost (₹)": float(cone_unit_inr),
+            "Subtotal (₹)": float(qty_cones * cone_unit_inr),
+        },
+        {
+            "Intervention": "Portable advisory boards",
+            "Sizing Rule": "2 / CRITICAL, 1 / HIGH",
+            "Qty": qty_boards,
+            "Unit Cost (₹)": float(board_unit_inr),
+            "Subtotal (₹)": float(qty_boards * board_unit_inr),
+        },
+        {
+            "Intervention": "Solar road studs",
+            "Sizing Rule": "20 / CRITICAL, 10 / HIGH",
+            "Qty": qty_studs,
+            "Unit Cost (₹)": float(stud_unit_inr),
+            "Subtotal (₹)": float(qty_studs * stud_unit_inr),
+        },
+        {
+            "Intervention": "Patrol sweep points",
+            "Sizing Rule": "1 / CRITICAL + 1 per 3 HIGH",
+            "Qty": qty_sweeps,
+            "Unit Cost (₹)": float(sweep_unit_inr),
+            "Subtotal (₹)": float(qty_sweeps * sweep_unit_inr),
+        },
+    ]
+    total_inr = sum(item["Subtotal (₹)"] for item in items)
+    return items, total_inr
+
+
+def _csv_safe(val: Any) -> Any:
+    if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{val}"
+    return val
+
+
 def to_patrol_csv(df: pd.DataFrame) -> bytes:
     """Export ranked shift-wise patrol briefing CSV."""
     cols = [
@@ -67,6 +124,9 @@ def to_patrol_csv(df: pd.DataFrame) -> bytes:
         "impact_speed_kmh",
         "grade_pct",
         "limiting_factor",
+        "data_source",
+        "is_patrol_override",
+        "patrol_note",
         "data_confidence",
         "sop_action",
     ]
@@ -75,7 +135,10 @@ def to_patrol_csv(df: pd.DataFrame) -> bytes:
         ascending=[False, False],
         na_position="first",
     )
-    return ranked[[c for c in cols if c in ranked.columns]].to_csv(index=False).encode("utf-8")
+    export_df = ranked[[c for c in cols if c in ranked.columns]].copy()
+    for col in export_df.select_dtypes(include=["object", "string"]).columns:
+        export_df[col] = export_df[col].map(_csv_safe)
+    return export_df.to_csv(index=False).encode("utf-8")
 
 
 def to_geojson(df: pd.DataFrame, meta: dict[str, Any]) -> bytes:
@@ -109,6 +172,9 @@ def to_geojson(df: pd.DataFrame, meta: dict[str, Any]) -> bytes:
                     "impact_speed_kmh": float(row["impact_speed_kmh"]),
                     "severity": str(row["severity"]),
                     "limiting_factor": str(row["limiting_factor"]),
+                    "data_source": str(row["data_source"]) if "data_source" in row else "Weather Grid / Preset",
+                    "is_patrol_override": bool(row["is_patrol_override"]) if "is_patrol_override" in row else False,
+                    "patrol_note": str(row["patrol_note"]) if "patrol_note" in row else "",
                     "data_confidence": str(row["data_confidence"]),
                     "sop_action": str(row["sop_action"]),
                 },
@@ -124,6 +190,7 @@ def to_geojson(df: pd.DataFrame, meta: dict[str, Any]) -> bytes:
             "elev_source": meta.get("elev_source"),
             "obstacle_type": meta.get("obstacle_type", "Stationary Unlit Hazard"),
             "lead_speed_kmh": float(meta.get("lead_speed_kmh", 0.0)),
+            "patrol_overrides_count": int(meta.get("patrol_overrides_count", 0)),
             "disclaimer": "Deterministic IRC:73 physics model. Verify locally before enforcement.",
         },
         "features": features,
